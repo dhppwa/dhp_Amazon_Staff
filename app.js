@@ -1,7 +1,7 @@
 // app.js (ระบบพนักงานขาย + พิมพ์ใบเสร็จ BLE + สแกน QR Code + จัดการตาราง Cafe_Amazon_Promosion_House)
 const app = document.querySelector('#app');
 // เปลี่ยนเลขท้ายเมื่อ Build ใหม่ในวันเดียวกัน (YYMMDD-ลำดับครั้งที่ Build)
-const APP_BUILD_VERSION = '261121-1';
+const APP_BUILD_VERSION = '261124-1';
 const renderBuildVersion = () => `<span class="app-build-version" aria-label="เวอร์ชัน ${APP_BUILD_VERSION}">${APP_BUILD_VERSION}</span>`;
 let html5QrCode = null;
 let bluetoothDevice = null;
@@ -251,7 +251,7 @@ function isIosDevice() {
 }
 
 function showInstallGuide() {
-  if (installGuideShown || isInstalledPwa() || localStorage.getItem(INSTALL_GUIDE_DISMISSED_KEY) === '1') return;
+  if (installGuideShown || isInstalledPwa()) return;
   const ios = isIosDevice();
   // Android/Chrome ต้องรอ beforeinstallprompt ก่อน มิฉะนั้นปุ่มติดตั้งจะกดไม่ได้
   if (!ios && !window.pwaInstallReady) return;
@@ -263,24 +263,16 @@ function showInstallGuide() {
         <h2 style="margin:6px 0; font-size:1.3rem; color:#194832;">ติดตั้งแอป</h2>
         <p style="margin:0 0 16px; color:#766b5e; line-height:1.55;">${ios ? 'แตะปุ่ม Share (□↑) ใน Safari แล้วเลือก “Add to Home Screen” เพื่อเพิ่มแอปลงหน้าจอหลัก' : 'ติดตั้ง D Coupon Shop เพื่อเปิดใช้งานได้สะดวกยิ่งขึ้น'}</p>
         <div style="display:flex; justify-content:center; gap:10px;">
-          <button id="btn-dismiss-install-guide" type="button" style="padding:10px 14px; border-radius:10px; background:#e8efe4; color:#194832; font-weight:700;">ภายหลัง</button>
           ${ios ? '' : '<button id="btn-install-pwa" type="button" style="padding:10px 14px; border-radius:10px; background:#256b45; color:#fff; font-weight:700;">ติดตั้งแอป</button>'}
         </div>
       </div>
     </div>`);
   const guide = document.querySelector('#pwa-install-guide');
-  document.querySelector('#btn-dismiss-install-guide').onclick = () => {
-    localStorage.setItem(INSTALL_GUIDE_DISMISSED_KEY, '1');
-    guide.remove();
-  };
   document.querySelector('#btn-install-pwa')?.addEventListener('click', async () => {
     const opened = await window.requestPwaInstall?.();
     if (!opened) {
-      showToast('ยังไม่พร้อมติดตั้ง กรุณาลองรีเฟรชหน้าอีกครั้ง');
-      return;
+      guide.querySelector('p').textContent = 'กรุณาติดตั้งแอปจากเมนูเบราว์เซอร์ แล้วเปิดจากไอคอนบนหน้าจอหลัก';
     }
-    localStorage.setItem(INSTALL_GUIDE_DISMISSED_KEY, '1');
-    guide.remove();
   });
 }
 
@@ -296,10 +288,8 @@ function showInstalledPwaNotice() {
         <div style="font-size:36px;">✅</div>
         <h2 style="margin:6px 0; font-size:1.3rem; color:#194832;">ติดตั้งแอปแล้ว</h2>
         <p style="margin:0 0 16px; color:#766b5e; line-height:1.55;">กรุณาปิดหน้าเว็บนี้ แล้วเปิดแอปจากไอคอนที่เพิ่งติดตั้งบนหน้าจอหลัก</p>
-        <button id="btn-close-installed-notice" type="button" style="padding:10px 14px; border:0; border-radius:10px; background:#256b45; color:#fff; font-weight:700;">รับทราบ</button>
       </section>
     </div>`);
-  document.querySelector('#btn-close-installed-notice').onclick = () => document.querySelector('#pwa-installed-notice')?.remove();
 }
 
 window.addEventListener('pwa-installed', showInstalledPwaNotice);

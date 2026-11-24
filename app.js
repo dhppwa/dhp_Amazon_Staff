@@ -1,7 +1,7 @@
 // app.js (ระบบพนักงานขาย + พิมพ์ใบเสร็จ BLE + สแกน QR Code + จัดการตาราง Cafe_Amazon_Promosion_House)
 const app = document.querySelector('#app');
 // เปลี่ยนเลขท้ายเมื่อ Build ใหม่ในวันเดียวกัน (YYMMDD-ลำดับครั้งที่ Build)
-const APP_BUILD_VERSION = '261124-2';
+const APP_BUILD_VERSION = '261124-3';
 const renderBuildVersion = () => `<span class="app-build-version" aria-label="เวอร์ชัน ${APP_BUILD_VERSION}">${APP_BUILD_VERSION}</span>`;
 let html5QrCode = null;
 let bluetoothDevice = null;
@@ -163,7 +163,7 @@ function showAppDialog(message, {
   document.querySelector('#app-message-dialog')?.remove();
   const messageStyle = 'margin:0 0 18px; white-space:pre-line; line-height:1.6; color:#111827; font-size:1.05rem; font-weight:600;';
   document.body.insertAdjacentHTML('beforeend', `
-    <div id="app-message-dialog" style="position:fixed; inset:0; z-index:50000; display:grid; place-items:center; padding:20px; background:rgba(15,23,42,.55);">
+    <div id="app-message-dialog" style="position:fixed; inset:0; z-index:99998; display:grid; place-items:center; padding:20px; background:rgba(15,23,42,.55);">
       <section role="dialog" aria-modal="true" aria-labelledby="app-message-title" style="width:min(100%,360px); padding:22px; border-radius:18px; background:#fff; color:#1e293b; box-shadow:0 20px 45px rgba(0,0,0,.28); text-align:center;">
         ${title && title !== 'แจ้งเตือน' ? `<h2 id="app-message-title" style="margin:0 0 10px; color:#194832; font-size:1.2rem;">${esc(title)}</h2>` : ''}
         <p style="${messageStyle}">${esc(message)}</p>
@@ -1240,7 +1240,7 @@ async function runPrint(data, billNo) {
 
 async function printTestReceipt() {
   if (!getSavedPrinter()) {
-    showToast('ยังไม่ได้ตั้งค่าเครื่องพิมพ์ กรุณาให้แอดมินตั้งค่าก่อน');
+    showToast('ยังไม่ได้ตั้งค่าเครื่องพิมพ์ กรุณาตั้งค่าก่อน');
     return;
   }
 
@@ -1901,12 +1901,15 @@ function showSalesReportPrintPreview(startDate, endDate, mode, bills) {
     const button = event.currentTarget;
     button.disabled = true;
     try {
+      if (!getSavedPrinter()) {
+        showToast('ยังไม่ได้ตั้งค่าเครื่องพิมพ์ กรุณาตั้งค่าก่อน');
+        return;
+      }
       if (!supportsBluetoothPrinting()) {
         window.print();
         dialog.remove();
         return;
       }
-      if (!getSavedPrinter()) throw new Error('ยังไม่ได้ตั้งค่าเครื่องพิมพ์ กรุณาตั้งค่าเครื่องพิมพ์ก่อน');
       await ensurePrinterReadyFromUserAction();
       showPrintLoadingDialog('กำลังพิมพ์รายงานการขาย...');
       const characteristic = await connectBluetoothPrinter();

@@ -1,7 +1,7 @@
 // app.js (ระบบพนักงานขาย + พิมพ์ใบเสร็จ BLE + สแกน QR Code + จัดการตาราง Cafe_Amazon_Promosion_House)
 const app = document.querySelector('#app');
 // เปลี่ยนเลขท้ายเมื่อ Build ใหม่ในวันเดียวกัน (YYMMDD-ลำดับครั้งที่ Build)
-const APP_BUILD_VERSION = '261124-3';
+const APP_BUILD_VERSION = '261130-1';
 const renderBuildVersion = () => `<span class="app-build-version" aria-label="เวอร์ชัน ${APP_BUILD_VERSION}">${APP_BUILD_VERSION}</span>`;
 let html5QrCode = null;
 let bluetoothDevice = null;
@@ -1863,7 +1863,7 @@ function buildSalesReportPrintLines(startDate, endDate, mode, bills) {
 function showSalesReportPrintPreview(startDate, endDate, mode, bills) {
   document.querySelector('#sales-report-print-dialog')?.remove();
   const lines = buildSalesReportPrintLines(startDate, endDate, mode, bills);
-  const canPrintSelectedReport = Boolean(getPrintReportSelection()[mode]);
+  const canPrintSelectedReport = mode === 'detail' || Boolean(getPrintReportSelection()[mode]);
   const previewRows = lines.map(line => {
     if (line.inlineLeftText !== undefined || line.inlineRightText !== undefined) {
       const leftWeight = line.leftBold ? '700' : '400';
@@ -1903,6 +1903,10 @@ function showSalesReportPrintPreview(startDate, endDate, mode, bills) {
     try {
       if (!getSavedPrinter()) {
         showToast('ยังไม่ได้ตั้งค่าเครื่องพิมพ์ กรุณาตั้งค่าก่อน');
+        return;
+      }
+      if (supportsBluetoothPrinting() && !isPrinterOnline()) {
+        showToast('เครื่องพิมพ์ออฟไลน์ กรุณาเชื่อมต่อเครื่องพิมพ์ก่อน');
         return;
       }
       if (!supportsBluetoothPrinting()) {

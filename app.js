@@ -1,7 +1,7 @@
 // app.js (ระบบพนักงานขาย + พิมพ์ใบเสร็จ BLE + สแกน QR Code + จัดการตาราง Cafe_Amazon_Promosion_House)
 const app = document.querySelector('#app');
 // เปลี่ยนเลขท้ายเมื่อ Build ใหม่ในวันเดียวกัน (YYMMDD-ลำดับครั้งที่ Build)
-const APP_BUILD_VERSION = '261208-1';
+const APP_BUILD_VERSION = '261208-2';
 const renderBuildVersion = () => `<span class="app-build-version" aria-label="เวอร์ชัน ${APP_BUILD_VERSION}">${APP_BUILD_VERSION}</span>`;
 let html5QrCode = null;
 let bluetoothDevice = null;
@@ -1001,7 +1001,7 @@ function createReceiptLines(data, billNo) {
       leftBold: true,
       rightBold: false
     },
-    ...(isMerchantCopy ? [{ leftText: 'dis', rightText: `${formatDiscountPercent(data.discount)}%`, rightBold: true }] : []),
+    ...(!isCustomAmountProduct && isMerchantCopy ? [{ leftText: 'dis', rightText: `${formatDiscountPercent(data.discount)}%`, rightBold: true }] : []),
     ...(isMerchantCopy ? [{ leftText: 'ราคาสุทธิ', rightText: `${formatReceiptPrice(getNetReceiptPrice(data))} บาท`, bold: true }] : []),
     ...(isCustomAmountProduct ? [] : [{
       leftText: `ใช้ไปแล้ว: ${usage.usedAfter} สิทธิ์`,
@@ -1585,7 +1585,7 @@ function renderAirPrintReceipt(data, billNo) {
       <hr>
       ${/^C-\d+$/i.test(String(data.productId || '')) ? '' : '<p>จำนวน: 1 สิทธิ์ (ใช้สิทธิ์ฟรี)</p>'}
       <p class="airprint-product airprint-row"><span>${esc(data.productName)}${isCustomAmountProduct ? '' : ' 1 แก้ว'}</span><span style="font-weight:400;">${isMerchantCopy ? `${formatReceiptPrice(data.productPrice)} บาท` : 'FREE'}</span></p>
-      ${isMerchantCopy ? `<p class="airprint-row"><span>dis</span><strong>${formatDiscountPercent(data.discount)}%</strong></p>` : ''}
+      ${isMerchantCopy && !isCustomAmountProduct ? `<p class="airprint-row"><span>dis</span><strong>${formatDiscountPercent(data.discount)}%</strong></p>` : ''}
       ${isMerchantCopy ? `<p class="airprint-row" style="font-weight:700;"><span>ราคาสุทธิ</span><span>${formatReceiptPrice(getNetReceiptPrice(data))} บาท</span></p>` : ''}
       ${/^C-\d+$/i.test(String(data.productId || '')) ? '' : `<p>ใช้ไปแล้ว: ${usage.usedAfter} สิทธิ์</p><p>คงเหลือ: ${esc(usage.remainingText)}</p>`}
       ${data.project && data.project !== '-' ? `<p>หมายเหตุ: ${esc(data.project)}</p>` : ''}
@@ -1736,7 +1736,7 @@ function showSalesReportDetail(bill) {
           <div><strong>รายละเอียด / บ้านเลขที่:</strong> ${esc(bill.memberAddress || '-')}</div>
           <div><strong>หมายเหตุ:</strong> ${esc(bill.memberRemark || '-')}</div>
           <div><strong>สินค้า:</strong> ${esc(bill.productName || '-')}</div>
-          <div><strong>ราคา:</strong> ฿${Number(bill.productPrice || 0).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
+          ${isCustomAmountSalesBill(bill) ? '' : `<div><strong>ราคา:</strong> ฿${Number(bill.productPrice || 0).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>`}
           <div><strong>ส่วนลด:</strong> ${formatDiscountPercent(bill.discount)}%</div>
           <div><strong>ราคาสุทธิ:</strong> ฿${netPrice.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
           <div><strong>ใช้สิทธิ์แล้ว:</strong> ${Number(bill.memberUsedCount || 0)} / ${Number(bill.memberAllLimit || 0)} ครั้ง</div>
@@ -1751,6 +1751,7 @@ function showSalesReportDetail(bill) {
 }
 
 function getSalesBillNetPrice(bill) {
+  if (isCustomAmountSalesBill(bill)) return Math.max(0, Number(bill?.productPrice ?? bill?.Price ?? 0));
   const savedNetPrice = Number(bill?.netPrice);
   if (Number.isFinite(savedNetPrice)) return Math.max(0, savedNetPrice);
   const price = Math.max(0, Number(bill?.productPrice ?? bill?.Price ?? 0));
@@ -1838,7 +1839,7 @@ function buildSalesReportPrintLines(startDate, endDate, mode, bills) {
         : { inlineLeftText: group.productName, inlineRightText: `\u00a0฿${money(group.productPrice)}`, leftBold: true, rightBold: false });
       group.discounts.forEach(item => {
         const discountedUnitPrice = item.productPrice * (1 - item.discount / 100);
-        lines.push({ leftText: `${item.isCustomAmount ? `฿${money(item.productPrice)} ` : ''}dis ${formatDiscountPercent(item.discount)}% ฿${money(discountedUnitPrice)} @${item.quantity} ${item.isCustomAmount ? 'บิล' : 'สิทธิ์'}`, rightText: `฿${money(item.total)}`, rightBold: false });
+        lines.push({ leftText: item.isCustomAmount ? `dis ${formatDiscountPercent(item.discount)}% ฿${money(item.productPrice)} x ${item.quantity} บิล` : `dis ${formatDiscountPercent(item.discount)}% ฿${money(discountedUnitPrice)} @${item.quantity} สิทธิ์`, rightText: `฿${money(item.isCustomAmount ? item.productPrice * item.quantity : item.total)}`, rightBold: false });
       });
     });
   } else {
@@ -1849,8 +1850,8 @@ function buildSalesReportPrintLines(startDate, endDate, mode, bills) {
       lines.push({ text: saleDate, fontSize: 17 });
       lines.push({ text: `${bill.memberName || '-'} ${maskPhoneNumber(bill.memberPhone)}` });
       lines.push({ text: bill.productName || '-', bold: true });
-      lines.push({ leftText: 'ราคา', rightText: `฿${money(bill.productPrice)}` });
-      lines.push({ leftText: 'ส่วนลด', rightText: `${formatDiscountPercent(bill.discount)}%` });
+      if (!isCustomAmountSalesBill(bill)) lines.push({ leftText: 'ราคา', rightText: `฿${money(bill.productPrice)}` });
+      if (!bill.isCustomAmount || Number(bill.discount) > 0) lines.push({ leftText: 'ส่วนลด', rightText: `${formatDiscountPercent(bill.discount)}%` });
       lines.push({ leftText: 'ราคาสุทธิ', rightText: `฿${money(getSalesBillNetPrice(bill))}`, bold: true });
       lines.push({ text: '--------------------------------' });
     });
@@ -2020,7 +2021,7 @@ async function openSalesReport(startDateValue = getLocalDateValue(), endDateValu
           ${renderProductImage(group.productId, group.productName, group.productImage, 64)}
           <div style="min-width:0; flex:1;">
             <div style="display:flex; justify-content:flex-start; align-items:baseline; gap:12px; color:#1e293b;"><span style="font-weight:700;">${esc(group.productName)}</span>${group.discounts.every(item => item.isCustomAmount) ? '' : `<span style="white-space:nowrap; color:#475569; font-size:.75rem; font-weight:400;">฿${Number(group.productPrice || 0).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>`}</div>
-            <div style="display:grid; gap:4px; margin-top:7px; color:#475569; font-size:.86rem;">${group.discounts.map(item => { const discountedUnitPrice = item.productPrice * (1 - item.discount / 100); const price = discountedUnitPrice.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); const originalPrice = item.isCustomAmount ? `฿${item.productPrice.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ` : ''; const line = `${originalPrice}dis ${formatDiscountPercent(item.discount)}% ฿${price} @${item.quantity.toLocaleString('th-TH')} ${item.isCustomAmount ? 'บิล' : 'สิทธิ์'}`; return `<div><div>${line}</div><div style="text-align:right; color:#059669; white-space:nowrap; font-size:1.1rem; font-weight:700;">฿${item.total.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div></div>`; }).join('')}</div>
+            <div style="display:grid; gap:4px; margin-top:7px; color:#475569; font-size:.86rem;">${group.discounts.map(item => { const discountedUnitPrice = item.productPrice * (1 - item.discount / 100); const price = (item.isCustomAmount ? item.productPrice : discountedUnitPrice).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); const quantity = item.quantity.toLocaleString('th-TH'); const line = item.isCustomAmount ? `dis ${formatDiscountPercent(item.discount)}% ฿${price} x ${quantity} บิล` : `dis ${formatDiscountPercent(item.discount)}% ฿${price} @${quantity} สิทธิ์`; const displayTotal = item.isCustomAmount ? item.productPrice * item.quantity : item.total; return `<div><div>${line}</div><div style="text-align:right; color:#059669; white-space:nowrap; font-size:1.1rem; font-weight:700;">฿${displayTotal.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div></div>`; }).join('')}</div>
           </div>
         </article>`).join('')}</div>` : '<p style="padding:24px; text-align:center; color:#64748b; background:#fff; border-radius:10px;">ไม่พบรายการขายในช่วงวันที่เลือก</p>');
       return;
@@ -2033,8 +2034,8 @@ async function openSalesReport(startDateValue = getLocalDateValue(), endDateValu
         <div style="min-width:0; flex:1;">
           <div style="font-weight:700;">${esc(bill.Bill_No || '-')}</div>
           <div style="margin-top:5px; color:#334155;">${esc(bill.productName || '-')}</div>
-          <div style="margin-top:4px; color:#64748b; font-size:.86rem; display:flex; justify-content:space-between; gap:12px;"><span>ราคา</span><span>฿${Number(bill.productPrice || 0).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span></div>
-          <div style="margin-top:3px; color:#64748b; font-size:.86rem; display:flex; justify-content:space-between; gap:12px;"><span>ส่วนลด</span><span>${formatDiscountPercent(bill.discount)}%</span></div>
+          ${isCustomAmountSalesBill(bill) ? '' : `<div style="margin-top:4px; color:#64748b; font-size:.86rem; display:flex; justify-content:space-between; gap:12px;"><span>ราคา</span><span>฿${Number(bill.productPrice || 0).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span></div>`}
+          ${bill.isCustomAmount && !Number(bill.discount) ? '' : `<div style="margin-top:3px; color:#64748b; font-size:.86rem; display:flex; justify-content:space-between; gap:12px;"><span>ส่วนลด</span><span>${formatDiscountPercent(bill.discount)}%</span></div>`}
           <div style="margin-top:3px; color:#059669; font-size:.9rem; font-weight:700; display:flex; justify-content:space-between; gap:12px;"><span>ราคาสุทธิ</span><span>฿${getSalesBillNetPrice(bill).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span></div>
           <div style="margin-top:5px; color:#475569; font-size:.88rem;">${esc(bill.memberName || '-')} · ${esc(maskPhoneNumber(bill.memberPhone))}</div>
           <div style="margin-top:4px; color:#64748b; font-size:.86rem;">${bill.InsertDate ? new Date(bill.InsertDate).toLocaleString('th-TH') : '-'}</div>
@@ -2213,7 +2214,7 @@ function renderClientDetailPage(data) {
             ${renderProductImage(data.productId, data.productName, imgUrl, 170)}
             <div style="margin-top:0.45rem; color:#0284c7; font-weight:800; font-size:1.32rem; line-height:1.3;">${esc(data.productName)}</div>
             ${isCustomAmountProduct
-              ? `<div style="margin-top:0.2rem; color:#047857; font-weight:800; font-size:1.38rem; line-height:1.3;">จำนวนเงิน ฿${formatReceiptPrice(data.productPrice)}</div><div style="color:#dc2626; font-weight:800;">ส่วนลด ${formatDiscountPercent(data.discount)}% · ราคาสุทธิ ฿${formatReceiptPrice(getNetReceiptPrice(data))}</div>`
+              ? `<div style="margin-top:0.2rem; color:#047857; font-weight:800; font-size:1.38rem; line-height:1.3;">จำนวนเงิน ฿${formatReceiptPrice(data.productPrice)}</div>`
               : `<div class="staff-attention-blink" style="margin-top:0.14rem; color:#dc2626; font-weight:800; font-size:1.18rem;">ออกบิล dis ${Number(data.discount ?? 0).toLocaleString('th-TH', { maximumFractionDigits: 2 })}%</div>`}
           </div>
           <!-- ซ่อนพรีวิวบิลจากหน้าหลังสแกน QR ไว้ก่อน -->
@@ -2272,7 +2273,7 @@ function renderClientDetailPage(data) {
       try {
         // ต้องผ่านการตรวจ Coupon_No ล่าสุดจากฐานข้อมูลก่อน จึงค่อยเชื่อมต่อเครื่องพิมพ์
         const latestCoupon = await window.staffApi.validateCouponForRedeem(data.phone, data.couponNo);
-        data.discount = Number(latestCoupon?.discount ?? data.discount ?? 0);
+        data.discount = isCustomAmountProduct ? 0 : Number(latestCoupon?.discount ?? data.discount ?? 0);
         data.usedCount = Number(latestCoupon?.usedCount ?? data.usedCount ?? 0);
         data.allLimit = Number(latestCoupon?.allLimit ?? data.allLimit ?? 0);
         data.quotaPerPeriod = Number(latestCoupon?.quotaPerPeriod ?? data.quotaPerPeriod ?? 0);

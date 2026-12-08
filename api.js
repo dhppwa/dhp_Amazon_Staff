@@ -374,7 +374,7 @@ async generateBillNo() {
     productImage: product?.image || null,
     productPrice: Number(product?.price || 0),
     isCustomAmount: Boolean(product?.isCustomAmount),
-    discount: Math.min(100, Math.max(0, Number(data.Discount ?? 0)))
+    discount: product?.isCustomAmount ? 0 : Math.min(100, Math.max(0, Number(data.Discount ?? 0)))
   };
   },
 
@@ -488,7 +488,7 @@ async getHistory(userPhone) {
           ItemDetail: userData.productName,
            // ราคาเก็บเป็นราคาสินค้าจริง ไม่หักเปอร์เซ็นต์ส่วนลดของสมาชิก
            Price: Number(userData.productPrice || 0),
-           Discount: Math.min(100, Math.max(0, Number(userData.discount ?? 0))),
+           Discount: userData.isCustomAmount || /^C-\d+$/i.test(String(rawProductId)) ? 0 : Math.min(100, Math.max(0, Number(userData.discount ?? 0))),
           Change: 0.00,
           InsertDate: new Date().toISOString(),
           IsUse: true,

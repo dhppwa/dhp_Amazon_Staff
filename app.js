@@ -1838,7 +1838,7 @@ function buildSalesReportPrintLines(startDate, endDate, mode, bills) {
         : { inlineLeftText: group.productName, inlineRightText: `\u00a0฿${money(group.productPrice)}`, leftBold: true, rightBold: false });
       group.discounts.forEach(item => {
         const discountedUnitPrice = item.productPrice * (1 - item.discount / 100);
-        lines.push({ leftText: `dis ${formatDiscountPercent(item.discount)}% ฿${money(discountedUnitPrice)} @${item.quantity} ${item.isCustomAmount ? 'บิล' : 'สิทธิ์'}`, rightText: `฿${money(item.total)}`, rightBold: false });
+        lines.push({ leftText: `${item.isCustomAmount ? `฿${money(item.productPrice)} ` : ''}dis ${formatDiscountPercent(item.discount)}% ฿${money(discountedUnitPrice)} @${item.quantity} ${item.isCustomAmount ? 'บิล' : 'สิทธิ์'}`, rightText: `฿${money(item.total)}`, rightBold: false });
       });
     });
   } else {
@@ -2020,7 +2020,7 @@ async function openSalesReport(startDateValue = getLocalDateValue(), endDateValu
           ${renderProductImage(group.productId, group.productName, group.productImage, 64)}
           <div style="min-width:0; flex:1;">
             <div style="display:flex; justify-content:flex-start; align-items:baseline; gap:12px; color:#1e293b;"><span style="font-weight:700;">${esc(group.productName)}</span>${group.discounts.every(item => item.isCustomAmount) ? '' : `<span style="white-space:nowrap; color:#475569; font-size:.75rem; font-weight:400;">฿${Number(group.productPrice || 0).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>`}</div>
-            <div style="display:grid; gap:4px; margin-top:7px; color:#475569; font-size:.86rem;">${group.discounts.map(item => { const discountedUnitPrice = item.productPrice * (1 - item.discount / 100); const price = discountedUnitPrice.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); const line = `dis ${formatDiscountPercent(item.discount)}% ฿${price} @${item.quantity.toLocaleString('th-TH')} ${item.isCustomAmount ? 'บิล' : 'สิทธิ์'}`; return `<div><div>${line}</div><div style="text-align:right; color:#059669; white-space:nowrap; font-size:1.1rem; font-weight:700;">฿${item.total.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div></div>`; }).join('')}</div>
+            <div style="display:grid; gap:4px; margin-top:7px; color:#475569; font-size:.86rem;">${group.discounts.map(item => { const discountedUnitPrice = item.productPrice * (1 - item.discount / 100); const price = discountedUnitPrice.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); const originalPrice = item.isCustomAmount ? `฿${item.productPrice.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ` : ''; const line = `${originalPrice}dis ${formatDiscountPercent(item.discount)}% ฿${price} @${item.quantity.toLocaleString('th-TH')} ${item.isCustomAmount ? 'บิล' : 'สิทธิ์'}`; return `<div><div>${line}</div><div style="text-align:right; color:#059669; white-space:nowrap; font-size:1.1rem; font-weight:700;">฿${item.total.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div></div>`; }).join('')}</div>
           </div>
         </article>`).join('')}</div>` : '<p style="padding:24px; text-align:center; color:#64748b; background:#fff; border-radius:10px;">ไม่พบรายการขายในช่วงวันที่เลือก</p>');
       return;

@@ -433,7 +433,7 @@ async getHistory(userPhone) {
   // 2. ดึงประวัติบิลจาก Cafe_Amazon_Bill
   const { data: bills, error: billErr } = await supabase
     .from('Cafe_Amazon_Bill')
-    .select('Bill_No, ItemDetail, InsertDate, Coupon_No, Product_Type')
+    .select('ID, Bill_No, ItemDetail, InsertDate, Coupon_No, Product_Type, Price, Discount, IsUse')
     .eq('Cafe_Amazon_PK', userData.ID)
     .order('InsertDate', { ascending: false });
 
@@ -455,13 +455,31 @@ async getHistory(userPhone) {
 
     return {
       billNo: bill.Bill_No || '-',
+      id: bill.ID,
+      discount: Number(bill.Discount ?? 0),
+      isActive: Boolean(bill.IsUse),
       useDate: formattedDate,
       phone: cleanPhone,
+      productId: pId,
+      amount: bill.Price == null ? null : Number(bill.Price),
       productName: getVisibleProductName(bill.ItemDetail, mappedProduct),
       productImage: mappedProduct?.image || null,
       couponNo: bill.Coupon_No || '-'
     };
   });
+  },
+
+  async updateHistoryBill({ id, amount, discount, isActive }) {
+    const price = Number(amount);
+    const percent = Number(discount);
+    if (!Number.isInteger(Number(id)) || Number(id) <= 0) throw new Error('ไม่พบเลขอ้างอิงบิล');
+    if (!Number.isFinite(price) || price < 0 || price > 999999.99) throw new Error('กรุณาระบุยอดระหว่าง 0 ถึง 999,999.99 บาท');
+    if (!Number.isFinite(percent) || percent < 0 || percent > 100) throw new Error('กรุณาระบุส่วนลดระหว่าง 0 ถึง 100 เปอร์เซ็นต์');
+    const { data, error } = await getSupabase().from('Cafe_Amazon_Bill')
+      .update({ Price: price, Discount: percent, IsUse: Boolean(isActive) })
+      .eq('ID', Number(id)).select('ID');
+    if (error) throw new Error(`บันทึกบิลไม่สำเร็จ: ${error.message}`);
+    if (!data?.length) throw new Error('ไม่พบบิลที่ต้องการแก้ไข');
   },
 
   /**
@@ -617,7 +635,7 @@ async getHistory(userPhone) {
     // จึงไม่นำบัญชีแอดมิน/ทดสอบระบบ (รวมถึงสมาชิกที่หาไม่พบ) มาคิดในรายงาน
     return (data || []).filter(bill => {
       const member = memberMap.get(String(bill.Cafe_Amazon_PK));
-      return [0, 1].includes(Number(member?.Access_Level));
+      return Boolean(bill.IsUse) && [0, 1].includes(Number(member?.Access_Level));
     }).map(bill => {
       const productId = normalizeProductId(bill.Product_Type);
       const product = PRODUCT_MAP[productId];

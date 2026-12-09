@@ -1,7 +1,7 @@
 // app.js (ระบบพนักงานขาย + พิมพ์ใบเสร็จ BLE + สแกน QR Code + จัดการตาราง Cafe_Amazon_Promosion_House)
 const app = document.querySelector('#app');
 // เปลี่ยนเลขท้ายเมื่อ Build ใหม่ในวันเดียวกัน (YYMMDD-ลำดับครั้งที่ Build)
-const APP_BUILD_VERSION = '261208-2';
+const APP_BUILD_VERSION = '291209-1';
 const renderBuildVersion = () => `<span class="app-build-version" aria-label="เวอร์ชัน ${APP_BUILD_VERSION}">${APP_BUILD_VERSION}</span>`;
 let html5QrCode = null;
 let bluetoothDevice = null;
@@ -2395,11 +2395,14 @@ async function openHistoryModal(phone, clientData, onClose) {
             <td style="padding:0.75rem 0.5rem; text-align:left; vertical-align:middle; font-size:0.8rem; color:#000; line-height:1.45;">
               <div>${esc(item.useDate)}</div>
               <div style="font-size:0.72rem; color:#6b7280;">เลขที่บิล: ${esc(item.billNo)}</div>
+              <div style="font-size:0.75rem; font-weight:700; color:${item.isActive ? '#059669' : '#dc2626'};">${item.isActive ? 'ปกติ' : 'ยกเลิก'}</div>
+              <button type="button" data-edit-history-index="${index}" style="margin-top:6px; padding:6px 10px; border:0; border-radius:7px; background:#0284c7; color:#fff; font-weight:700;">แก้ไข</button>
             </td>
             <td style="padding:0.75rem 0.5rem; text-align:center; vertical-align:middle;">
               <div style="display:inline-flex; flex-direction:column; align-items:center; gap:5px; max-width:92px;">
                 ${renderProductImage(item.productId, item.productName, item.productImage, 40)}
                 <strong style="font-size:0.8rem; line-height:1.25; display:block; overflow-wrap:anywhere;">${esc(item.productName)}</strong>
+                ${/^C-\d+$/i.test(String(item.productId || '')) && item.amount != null && Number.isFinite(item.amount) ? `<span style="font-size:0.8rem; color:#047857; font-weight:700; white-space:nowrap;">฿${item.amount.toLocaleString('th-TH', { minimumFractionDigits:2, maximumFractionDigits:2 })}</span>` : ''}
               </div>
             </td>
           </tr>`).join('')
@@ -2415,11 +2418,51 @@ async function openHistoryModal(phone, clientData, onClose) {
         </tr></thead>
         <tbody>${historyRows}</tbody>
       </table>`;
+    bodyEl.querySelectorAll('[data-edit-history-index]').forEach(button => {
+      button.onclick = () => openEditHistoryBill(historyList[Number(button.dataset.editHistoryIndex)], phone, clientData, onClose);
+    });
   } catch (err) {
     document.querySelector('#history-list-body').innerHTML = `
       <p style="text-align:center; color:#dc2626; padding:1rem;">เกิดข้อผิดพลาด: ${esc(err.message)}</p>
     `;
   }
+}
+
+function openEditHistoryBill(bill, phone, clientData, onClose) {
+  if (Number(adminSession?.accessLevel) !== 2) {
+    showToast('กรุณายืนยันสิทธิ์แอดมินก่อนแก้ไขบิล');
+    return;
+  }
+  app.innerHTML = `
+    <div class="staff-page">
+      <div class="staff-page-header"><button class="back" id="btn-back-edit-history" type="button" aria-label="กลับ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button>${renderBuildVersion()}<h3>แก้ไขข้อมูลบิล</h3></div>
+      <main style="width:100%; max-width:500px; margin:0 auto; padding:1rem; box-sizing:border-box;">
+        <form id="edit-history-bill-form" style="display:grid; gap:14px; padding:20px; border:1px solid #cbd5e1; border-radius:12px; background:#fff;">
+          <div><strong>เลขที่บิล:</strong> ${esc(bill.billNo)}</div>
+          <div><strong>วันที่:</strong> ${esc(bill.useDate)}</div>
+          <div><strong>สินค้า:</strong> ${esc(bill.productName)}</div>
+          <label>ยอด (บาท)<input id="edit-history-amount" type="number" min="0" max="999999.99" step="0.01" required inputmode="decimal" value="${esc(bill.amount ?? 0)}"></label>
+          <label>ส่วนลด (%)<input id="edit-history-discount" type="number" min="0" max="100" step="0.01" required inputmode="decimal" value="${esc(bill.discount ?? 0)}"></label>
+          <label>สถานะ<select id="edit-history-status" style="padding:12px; border:1px solid #d6e2db; border-radius:11px; font:inherit;"><option value="1" ${bill.isActive ? 'selected' : ''}>ปกติ</option><option value="0" ${bill.isActive ? '' : 'selected'}>ยกเลิก</option></select></label>
+          <div style="display:flex; justify-content:flex-end; gap:8px;"><button id="btn-cancel-edit-history" type="button" style="padding:10px 16px; border-radius:8px; background:#e2e8f0; color:#334155; font-weight:700;">ยกเลิก</button><button type="submit" style="padding:10px 16px; border-radius:8px; background:#059669; color:#fff; font-weight:700;">บันทึกข้อมูล</button></div>
+        </form>
+      </main>
+    </div>`;
+  const back = () => openHistoryModal(phone, clientData, onClose);
+  document.querySelector('#btn-back-edit-history').onclick = back;
+  document.querySelector('#btn-cancel-edit-history').onclick = back;
+  document.querySelector('#edit-history-bill-form').onsubmit = async event => {
+    event.preventDefault();
+    const button = event.submitter;
+    button.disabled = true;
+    try {
+      await window.staffApi.updateHistoryBill({ id: bill.id, amount: document.querySelector('#edit-history-amount').value, discount: document.querySelector('#edit-history-discount').value, isActive: document.querySelector('#edit-history-status').value === '1' });
+      await back();
+      showToast('บันทึกข้อมูลบิลเรียบร้อยแล้ว');
+    } catch (error) {
+      showAppDialog(error.message || 'ไม่สามารถบันทึกข้อมูลบิลได้');
+    } finally { button.disabled = false; }
+  };
 }
 
 // ===== หน้าจัดการตารางสมาชิก House Management (ขยายแสดงผลแบบ Full Screen) =====

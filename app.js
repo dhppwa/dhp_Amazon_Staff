@@ -2443,7 +2443,7 @@ function openEditHistoryBill(bill, phone, clientData, onClose) {
           <div><strong>สินค้า:</strong> ${esc(bill.productName)}</div>
           <label>ยอด (บาท)<input id="edit-history-amount" type="number" min="0" max="999999.99" step="0.01" required inputmode="decimal" value="${esc(bill.amount ?? 0)}"></label>
           <label>ส่วนลด (%)<input id="edit-history-discount" type="number" min="0" max="100" step="0.01" required inputmode="decimal" value="${esc(bill.discount ?? 0)}"></label>
-          <label>สถานะ<select id="edit-history-status" style="padding:12px; border:1px solid #d6e2db; border-radius:11px; font:inherit;"><option value="1" ${bill.isActive ? 'selected' : ''}>ปกติ</option><option value="0" ${bill.isActive ? '' : 'selected'}>ยกเลิก</option></select></label>
+          <label>สถานะ<select id="edit-history-status" style="width:140px; max-width:100%; padding:7px 10px; border:1px solid #d6e2db; border-radius:8px; font:inherit; font-size:.85rem;"><option value="1" ${bill.isActive ? 'selected' : ''}>ปกติ</option><option value="0" ${bill.isActive ? '' : 'selected'}>ยกเลิก</option></select></label>
           <div style="display:flex; justify-content:flex-end; gap:8px;"><button id="btn-cancel-edit-history" type="button" style="padding:10px 16px; border-radius:8px; background:#e2e8f0; color:#334155; font-weight:700;">ยกเลิก</button><button type="submit" style="padding:10px 16px; border-radius:8px; background:#059669; color:#fff; font-weight:700;">บันทึกข้อมูล</button></div>
         </form>
       </main>

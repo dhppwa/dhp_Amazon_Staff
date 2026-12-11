@@ -1,7 +1,7 @@
 // app.js (ระบบพนักงานขาย + พิมพ์ใบเสร็จ BLE + สแกน QR Code + จัดการตาราง Cafe_Amazon_Promosion_House)
 const app = document.querySelector('#app');
 // เปลี่ยนเลขท้ายเมื่อ Build ใหม่ในวันเดียวกัน (YYMMDD-ลำดับครั้งที่ Build)
-const APP_BUILD_VERSION = '261209-1';
+const APP_BUILD_VERSION = '261211-1';
 const renderBuildVersion = () => `<span class="app-build-version" aria-label="เวอร์ชัน ${APP_BUILD_VERSION}">${APP_BUILD_VERSION}</span>`;
 let html5QrCode = null;
 let bluetoothDevice = null;
@@ -1822,12 +1822,25 @@ function getSalesReportCountUnit(bills) {
   return units.size === 1 ? [...units][0] : 'รายการ';
 }
 
+function groupSalesBillsByDate(bills) {
+  const groups = new Map();
+  (bills || []).forEach(bill => {
+    const date = bill.InsertDate ? new Date(bill.InsertDate) : null;
+    const key = date && !Number.isNaN(date.getTime()) ? getLocalDateValue(date) : '';
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(bill);
+  });
+  return [...groups.entries()]
+    .sort(([a], [b]) => a === b ? 0 : !a ? 1 : !b ? -1 : a.localeCompare(b))
+    .map(([date, items]) => ({ date, bills: items.sort((a, b) => String(a.InsertDate || '').localeCompare(String(b.InsertDate || '')) || String(a.Bill_No || '').localeCompare(String(b.Bill_No || ''))) }));
+}
+
 function buildSalesReportPrintLines(startDate, endDate, mode, bills) {
   const money = value => Number(value || 0).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const total = bills.reduce((sum, bill) => sum + getSalesBillNetPrice(bill), 0);
   const lines = [
     { text: 'D Coupon', align: 'center', bold: true },
-    { text: mode === 'summary' ? 'รายงานการขายสรุป' : 'รายงานการขาย', align: 'center', bold: true },
+    { text: mode === 'billSummary' ? 'รายงานการขายสรุปตามบิล' : mode === 'summary' ? 'รายงานการขายสรุปตามสินค้า' : 'รายงานการขายแบบละเอียด', align: 'center', bold: true },
     { text: `${formatReportDate(startDate)} - ${formatReportDate(endDate)}`, align: 'center', fontSize: 18 }
   ];
 
@@ -1841,6 +1854,14 @@ function buildSalesReportPrintLines(startDate, endDate, mode, bills) {
         const discountedUnitPrice = item.productPrice * (1 - item.discount / 100);
         lines.push({ leftText: item.isCustomAmount ? `dis ${formatDiscountPercent(item.discount)}% ฿${money(item.productPrice)} x ${item.quantity} บิล` : `dis ${formatDiscountPercent(item.discount)}% ฿${money(discountedUnitPrice)} @${item.quantity} สิทธิ์`, rightText: `฿${money(item.isCustomAmount ? item.productPrice * item.quantity : item.total)}`, rightBold: false });
       });
+    });
+  } else if (mode === 'billSummary') {
+    groupSalesBillsByDate(bills).forEach(group => {
+      lines.push({ text: group.date ? formatReportDate(group.date) : '-', bold: true });
+      group.bills.forEach(bill => lines.push({
+        leftText: `${bill.Bill_No || '-'} dis ${formatDiscountPercent(bill.discount ?? bill.Discount)}%`,
+        rightText: `฿${money(getSalesBillNetPrice(bill))}`
+      }));
     });
   } else {
     lines.push({ text: 'รายละเอียด', align: 'center' });
@@ -1859,7 +1880,7 @@ function buildSalesReportPrintLines(startDate, endDate, mode, bills) {
 
   if (mode !== 'summary') lines.push({ text: '--------------------------------' });
   lines.push({
-    leftText: `รวม ${bills.length} ${getSalesReportCountUnit(bills)}`,
+    leftText: `รวม ${bills.length} ${mode === 'billSummary' ? 'บิล' : getSalesReportCountUnit(bills)}`,
     rightText: `฿${money(total)}`,
     bold: true,
     doubleUnderline: true
@@ -1870,7 +1891,7 @@ function buildSalesReportPrintLines(startDate, endDate, mode, bills) {
 function showSalesReportPrintPreview(startDate, endDate, mode, bills) {
   document.querySelector('#sales-report-print-dialog')?.remove();
   const lines = buildSalesReportPrintLines(startDate, endDate, mode, bills);
-  const canPrintSelectedReport = mode === 'detail' || Boolean(getPrintReportSelection()[mode]);
+  const canPrintSelectedReport = mode === 'detail' || mode === 'billSummary' || Boolean(getPrintReportSelection()[mode]);
   const previewRows = lines.map(line => {
     if (line.inlineLeftText !== undefined || line.inlineRightText !== undefined) {
       const leftWeight = line.leftBold ? '700' : '400';
@@ -1978,6 +1999,7 @@ async function openSalesReport(startDateValue = getLocalDateValue(), endDateValu
             <div style="display:flex; flex-wrap:wrap; gap:10px 22px;">
               <label style="display:flex; align-items:center; gap:7px; cursor:pointer;"><input type="radio" name="sales-report-mode" value="summary" checked> สรุปรวมสินค้า</label>
               <label style="display:flex; align-items:center; gap:7px; cursor:pointer;"><input type="radio" name="sales-report-mode" value="detail"> รายละเอียด</label>
+              <label style="display:flex; align-items:center; gap:7px; cursor:pointer;"><input type="radio" name="sales-report-mode" value="billSummary"> สรุปรวมบิล</label>
             </div>
           </fieldset>
           <div style="display:flex; justify-content:flex-end; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:16px;">
@@ -2024,6 +2046,14 @@ async function openSalesReport(startDateValue = getLocalDateValue(), endDateValu
             <div style="display:grid; gap:4px; margin-top:7px; color:#475569; font-size:.86rem;">${group.discounts.map(item => { const discountedUnitPrice = item.productPrice * (1 - item.discount / 100); const price = (item.isCustomAmount ? item.productPrice : discountedUnitPrice).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); const quantity = item.quantity.toLocaleString('th-TH'); const line = item.isCustomAmount ? `dis ${formatDiscountPercent(item.discount)}% ฿${price} x ${quantity} บิล` : `dis ${formatDiscountPercent(item.discount)}% ฿${price} @${quantity} สิทธิ์`; const displayTotal = item.isCustomAmount ? item.productPrice * item.quantity : item.total; return `<div><div>${line}</div><div style="text-align:right; color:#059669; white-space:nowrap; font-size:1.1rem; font-weight:700;">฿${displayTotal.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div></div>`; }).join('')}</div>
           </div>
         </article>`).join('')}</div>` : '<p style="padding:24px; text-align:center; color:#64748b; background:#fff; border-radius:10px;">ไม่พบรายการขายในช่วงวันที่เลือก</p>');
+      return;
+    }
+
+    if (reportMode === 'billSummary') {
+      const groups = groupSalesBillsByDate(reportBills);
+      content.innerHTML = `<h3 style="text-align:center; margin:0 0 14px;">รายงานการขายสรุปตามบิล</h3>` +
+        (groups.length ? groups.map(group => `<section style="margin-bottom:14px;"><div style="font-weight:700; margin-bottom:6px;">${esc(group.date ? formatReportDate(group.date) : '-')}</div>${group.bills.map(bill => `<div style="display:flex; justify-content:space-between; gap:12px; padding:5px 0; border-bottom:1px solid #e2e8f0;"><span style="min-width:0; overflow-wrap:anywhere;">${esc(bill.Bill_No || '-')} dis ${esc(formatDiscountPercent(bill.discount ?? bill.Discount))}%</span><span style="white-space:nowrap; text-align:right;">฿${getSalesBillNetPrice(bill).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span></div>`).join('')}</section>`).join('') : '<p style="padding:24px; text-align:center; color:#64748b;">ไม่พบรายการขายในช่วงวันที่เลือก</p>') +
+        `<div style="display:flex; justify-content:space-between; gap:12px; padding:14px; background:#ecfdf5; border-radius:10px; color:#065f46; font-weight:700;"><span>รวม ${reportBills.length.toLocaleString('th-TH')} บิล</span><span>รวมสุทธิ ฿${total.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span></div>`;
       return;
     }
 

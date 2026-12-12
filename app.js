@@ -1,7 +1,7 @@
 // app.js (ระบบพนักงานขาย + พิมพ์ใบเสร็จ BLE + สแกน QR Code + จัดการตาราง Cafe_Amazon_Promosion_House)
 const app = document.querySelector('#app');
 // เปลี่ยนเลขท้ายเมื่อ Build ใหม่ในวันเดียวกัน (YYMMDD-ลำดับครั้งที่ Build)
-const APP_BUILD_VERSION = '261211-1';
+const APP_BUILD_VERSION = '261212-1';
 const renderBuildVersion = () => `<span class="app-build-version" aria-label="เวอร์ชัน ${APP_BUILD_VERSION}">${APP_BUILD_VERSION}</span>`;
 let html5QrCode = null;
 let bluetoothDevice = null;
@@ -1840,7 +1840,7 @@ function buildSalesReportPrintLines(startDate, endDate, mode, bills) {
   const total = bills.reduce((sum, bill) => sum + getSalesBillNetPrice(bill), 0);
   const lines = [
     { text: 'D Coupon', align: 'center', bold: true },
-    { text: mode === 'billSummary' ? 'รายงานการขายสรุปตามบิล' : mode === 'summary' ? 'รายงานการขายสรุปตามสินค้า' : 'รายงานการขายแบบละเอียด', align: 'center', bold: true },
+    { text: mode === 'billSummary' ? 'รายงานสรุปตามบิล' : mode === 'summary' ? 'รายงานสรุปสินค้า' : 'รายงานแบบละเอียด', align: 'center', bold: true },
     { text: `${formatReportDate(startDate)} - ${formatReportDate(endDate)}`, align: 'center', fontSize: 18 }
   ];
 
@@ -1997,9 +1997,9 @@ async function openSalesReport(startDateValue = getLocalDateValue(), endDateValu
           <fieldset style="margin:0 0 14px; padding:11px 13px; border:1px solid #cbd5e1; border-radius:8px;">
             <legend style="padding:0 6px; font-weight:700;">รูปแบบรายงาน</legend>
             <div style="display:flex; flex-wrap:wrap; gap:10px 22px;">
-              <label style="display:flex; align-items:center; gap:7px; cursor:pointer;"><input type="radio" name="sales-report-mode" value="summary" checked> สรุปรวมสินค้า</label>
-              <label style="display:flex; align-items:center; gap:7px; cursor:pointer;"><input type="radio" name="sales-report-mode" value="detail"> รายละเอียด</label>
-              <label style="display:flex; align-items:center; gap:7px; cursor:pointer;"><input type="radio" name="sales-report-mode" value="billSummary"> สรุปรวมบิล</label>
+              <label style="display:flex; align-items:center; gap:7px; cursor:pointer;"><input type="radio" name="sales-report-mode" value="summary" checked> แบบสรุปสินค้า</label>
+              <label style="display:flex; align-items:center; gap:7px; cursor:pointer;"><input type="radio" name="sales-report-mode" value="billSummary"> แบบสรุปตามบิล</label>
+              <label style="display:flex; align-items:center; gap:7px; cursor:pointer;"><input type="radio" name="sales-report-mode" value="detail"> แบบละเอียด</label>
             </div>
           </fieldset>
           <div style="display:flex; justify-content:flex-end; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:16px;">
@@ -2051,7 +2051,7 @@ async function openSalesReport(startDateValue = getLocalDateValue(), endDateValu
 
     if (reportMode === 'billSummary') {
       const groups = groupSalesBillsByDate(reportBills);
-      content.innerHTML = `<h3 style="text-align:center; margin:0 0 14px;">รายงานการขายสรุปตามบิล</h3>` +
+      content.innerHTML = `<h3 style="text-align:center; margin:0 0 14px;">รายงานสรุปตามบิล</h3>` +
         (groups.length ? groups.map(group => `<section style="margin-bottom:14px;"><div style="font-weight:700; margin-bottom:6px;">${esc(group.date ? formatReportDate(group.date) : '-')}</div>${group.bills.map(bill => `<div style="display:flex; justify-content:space-between; gap:12px; padding:5px 0; border-bottom:1px solid #e2e8f0;"><span style="min-width:0; overflow-wrap:anywhere;">${esc(bill.Bill_No || '-')} dis ${esc(formatDiscountPercent(bill.discount ?? bill.Discount))}%</span><span style="white-space:nowrap; text-align:right;">฿${getSalesBillNetPrice(bill).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span></div>`).join('')}</section>`).join('') : '<p style="padding:24px; text-align:center; color:#64748b;">ไม่พบรายการขายในช่วงวันที่เลือก</p>') +
         `<div style="display:flex; justify-content:space-between; gap:12px; padding:14px; background:#ecfdf5; border-radius:10px; color:#065f46; font-weight:700;"><span>รวม ${reportBills.length.toLocaleString('th-TH')} บิล</span><span>รวมสุทธิ ฿${total.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span></div>`;
       return;

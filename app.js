@@ -1,7 +1,7 @@
 // app.js (ระบบพนักงานขาย + พิมพ์ใบเสร็จ BLE + สแกน QR Code + จัดการตาราง Cafe_Amazon_Promosion_House)
 const app = document.querySelector('#app');
 // เปลี่ยนเลขท้ายเมื่อ Build ใหม่ในวันเดียวกัน (YYMMDD-ลำดับครั้งที่ Build)
-const APP_BUILD_VERSION = '261212-1';
+const APP_BUILD_VERSION = '261215-1';
 const renderBuildVersion = () => `<span class="app-build-version" aria-label="เวอร์ชัน ${APP_BUILD_VERSION}">${APP_BUILD_VERSION}</span>`;
 let html5QrCode = null;
 let bluetoothDevice = null;
@@ -2244,7 +2244,7 @@ function renderClientDetailPage(data) {
             ${renderProductImage(data.productId, data.productName, imgUrl, 170)}
             <div style="margin-top:0.45rem; color:#0284c7; font-weight:800; font-size:1.32rem; line-height:1.3;">${esc(data.productName)}</div>
             ${isCustomAmountProduct
-              ? `<div style="margin-top:0.2rem; color:#047857; font-weight:800; font-size:1.38rem; line-height:1.3;">จำนวนเงิน ฿${formatReceiptPrice(data.productPrice)}</div>`
+              ? `<div style="margin-top:0.2rem; color:#047857; font-weight:800; font-size:1.38rem; line-height:1.3;">จำนวนเงิน ฿${formatReceiptPrice(data.productPrice)}</div><div class="staff-attention-blink" style="margin-top:0.14rem; color:#dc2626; font-weight:800; font-size:1.18rem;">ออกบิล dis ${formatDiscountPercent(data.discount)}%</div>`
               : `<div class="staff-attention-blink" style="margin-top:0.14rem; color:#dc2626; font-weight:800; font-size:1.18rem;">ออกบิล dis ${Number(data.discount ?? 0).toLocaleString('th-TH', { maximumFractionDigits: 2 })}%</div>`}
           </div>
           <!-- ซ่อนพรีวิวบิลจากหน้าหลังสแกน QR ไว้ก่อน -->
@@ -2303,7 +2303,7 @@ function renderClientDetailPage(data) {
       try {
         // ต้องผ่านการตรวจ Coupon_No ล่าสุดจากฐานข้อมูลก่อน จึงค่อยเชื่อมต่อเครื่องพิมพ์
         const latestCoupon = await window.staffApi.validateCouponForRedeem(data.phone, data.couponNo);
-        data.discount = isCustomAmountProduct ? 0 : Number(latestCoupon?.discount ?? data.discount ?? 0);
+        data.discount = Number(latestCoupon?.discount ?? data.discount ?? 0);
         data.usedCount = Number(latestCoupon?.usedCount ?? data.usedCount ?? 0);
         data.allLimit = Number(latestCoupon?.allLimit ?? data.allLimit ?? 0);
         data.quotaPerPeriod = Number(latestCoupon?.quotaPerPeriod ?? data.quotaPerPeriod ?? 0);

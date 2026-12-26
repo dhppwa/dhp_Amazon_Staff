@@ -1,7 +1,7 @@
 // app.js (ระบบพนักงานขาย + พิมพ์ใบเสร็จ BLE + สแกน QR Code + จัดการตาราง Cafe_Amazon_Promosion_House)
 const app = document.querySelector('#app');
 // เปลี่ยนเลขท้ายเมื่อ Build ใหม่ในวันเดียวกัน (YYMMDD-ลำดับครั้งที่ Build)
-const APP_BUILD_VERSION = '261215-2';
+const APP_BUILD_VERSION = '261226-1';
 const renderBuildVersion = () => `<span class="app-build-version" aria-label="เวอร์ชัน ${APP_BUILD_VERSION}">${APP_BUILD_VERSION}</span>`;
 let html5QrCode = null;
 let bluetoothDevice = null;
@@ -932,6 +932,7 @@ function formatReceiptPrice(value) {
 
 function getNetReceiptPrice(data) {
   const price = Math.max(0, Number(data?.productPrice ?? 0));
+  if (Boolean(data?.isCustomAmount) || /^C-\d+$/i.test(String(data?.productId || ''))) return price;
   const discount = Math.min(100, Math.max(0, Number(data?.discount ?? 0)));
   return price * (1 - discount / 100);
 }
@@ -963,7 +964,8 @@ function getReceiptUsageSummary(data) {
 }
 
 function createReceiptLines(data, billNo) {
-  const now = new Date().toLocaleString('th-TH', {
+  const receiptDate = data.receiptDate ? new Date(data.receiptDate) : new Date();
+  const now = (Number.isNaN(receiptDate.getTime()) ? new Date() : receiptDate).toLocaleString('th-TH', {
     day: '2-digit',
     month: '2-digit',
     year: 'numeric',
@@ -984,6 +986,7 @@ function createReceiptLines(data, billNo) {
       headerDot: false,
       cornerText: isMerchantCopy ? '(ร้านค้าเก็บ)' : ''
     },
+    ...(data.isReprint ? [{ text: 'Reprint', align: 'center', bold: true }] : []),
     { 
       leftText: now,
       rightText: `${billNo}`,
@@ -997,13 +1000,13 @@ function createReceiptLines(data, billNo) {
     ...(isCustomAmountProduct ? [] : [{ text: '1 สิทธิ์ (ใช้สิทธิ์ฟรี)' }]),
     {
       leftText: `${data.productName}${isCustomAmountProduct ? '' : ' 1 แก้ว'}`,
-      rightText: isMerchantCopy ? `${formatReceiptPrice(data.productPrice)} บาท` : 'FREE',
+      rightText: isCustomAmountProduct ? '' : isMerchantCopy ? `${formatReceiptPrice(data.productPrice)} บาท` : 'FREE',
       leftBold: true,
       rightBold: false
     },
     ...(!isCustomAmountProduct && isMerchantCopy ? [{ leftText: 'dis', rightText: `${formatDiscountPercent(data.discount)}%`, rightBold: true }] : []),
-    ...(isMerchantCopy ? [{ leftText: 'ราคาสุทธิ', rightText: `${formatReceiptPrice(getNetReceiptPrice(data))} บาท`, bold: true }] : []),
-    ...(isCustomAmountProduct ? [] : [{
+    ...(isMerchantCopy || isCustomAmountProduct ? [{ leftText: 'ราคาสุทธิ', rightText: `${formatReceiptPrice(getNetReceiptPrice(data))} บาท`, bold: true }] : []),
+    ...(isCustomAmountProduct || data.isReprint ? [] : [{
       leftText: `ใช้ไปแล้ว: ${usage.usedAfter} สิทธิ์`,
       rightText: `คงเหลือ: ${usage.remainingText}`
     }]),
@@ -1565,7 +1568,8 @@ function supportsBluetoothPrinting() {
 }
 
 function renderAirPrintReceipt(data, billNo) {
-  const printedAt = new Date().toLocaleString('th-TH');
+  const receiptDate = data.receiptDate ? new Date(data.receiptDate) : new Date();
+  const printedAt = (Number.isNaN(receiptDate.getTime()) ? new Date() : receiptDate).toLocaleString('th-TH');
   const usage = getReceiptUsageSummary(data);
   const receiptSelection = getPrintReceiptSelection();
   const isCustomAmountProduct = Boolean(data.isCustomAmount) || /^C-\d+$/i.test(String(data.productId || ''));
@@ -1576,6 +1580,7 @@ function renderAirPrintReceipt(data, billNo) {
   const renderReceiptCopy = isMerchantCopy => `
     <section class="airprint-copy" style="${isMerchantCopy && receiptSelection.customer ? 'break-before:page; page-break-before:always; margin-top:18px;' : ''}">
       <h1 style="text-align:${isMerchantCopy ? 'left' : 'center'};">D Coupon</h1>
+      ${data.isReprint ? '<p style="text-align:center; font-weight:700;">Reprint</p>' : ''}
       ${isMerchantCopy ? '<p style="margin-top:4px; text-align:right; font-weight:400; line-height:1.5;">(ร้านค้าเก็บ)</p>' : ''}
       <p style="text-align:center;">ใบเสร็จรับสิทธิ์คูปอง</p>
       <hr>
@@ -1584,10 +1589,10 @@ function renderAirPrintReceipt(data, billNo) {
       <p class="airprint-row"><span>${esc(formatCustomerName(data.name))}</span><span>${esc(maskPhoneNumber(data.phone))}</span></p>
       <hr>
       ${/^C-\d+$/i.test(String(data.productId || '')) ? '' : '<p>จำนวน: 1 สิทธิ์ (ใช้สิทธิ์ฟรี)</p>'}
-      <p class="airprint-product airprint-row"><span>${esc(data.productName)}${isCustomAmountProduct ? '' : ' 1 แก้ว'}</span><span style="font-weight:400;">${isMerchantCopy ? `${formatReceiptPrice(data.productPrice)} บาท` : 'FREE'}</span></p>
+      <p class="airprint-product airprint-row"><span>${esc(data.productName)}${isCustomAmountProduct ? '' : ' 1 แก้ว'}</span><span style="font-weight:400;">${isCustomAmountProduct ? '' : isMerchantCopy ? `${formatReceiptPrice(data.productPrice)} บาท` : 'FREE'}</span></p>
       ${isMerchantCopy && !isCustomAmountProduct ? `<p class="airprint-row"><span>dis</span><strong>${formatDiscountPercent(data.discount)}%</strong></p>` : ''}
-      ${isMerchantCopy ? `<p class="airprint-row" style="font-weight:700;"><span>ราคาสุทธิ</span><span>${formatReceiptPrice(getNetReceiptPrice(data))} บาท</span></p>` : ''}
-      ${/^C-\d+$/i.test(String(data.productId || '')) ? '' : `<p>ใช้ไปแล้ว: ${usage.usedAfter} สิทธิ์</p><p>คงเหลือ: ${esc(usage.remainingText)}</p>`}
+      ${isMerchantCopy || isCustomAmountProduct ? `<p class="airprint-row" style="font-weight:700;"><span>ราคาสุทธิ</span><span>${formatReceiptPrice(getNetReceiptPrice(data))} บาท</span></p>` : ''}
+      ${isCustomAmountProduct || data.isReprint ? '' : `<p>ใช้ไปแล้ว: ${usage.usedAfter} สิทธิ์</p><p>คงเหลือ: ${esc(usage.remainingText)}</p>`}
       ${data.project && data.project !== '-' ? `<p>หมายเหตุ: ${esc(data.project)}</p>` : ''}
       <hr>
       ${isMerchantCopy ? '' : '<p class="airprint-thanks">ขอบคุณที่ใช้บริการ</p>'}
@@ -1742,12 +1747,14 @@ function showSalesReportDetail(bill) {
           <div><strong>ใช้สิทธิ์แล้ว:</strong> ${Number(bill.memberUsedCount || 0)} / ${Number(bill.memberAllLimit || 0)} ครั้ง</div>
           <div><strong>จำนวนสิทธิ์ต่อวัน:</strong> ${Number(bill.memberDayLimit || 1)} ครั้ง</div>
         </div>
-        <div style="display:flex; justify-content:flex-end; margin-top:20px;">
+        <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:20px;">
+          <button id="btn-reprint-sales-report-detail" type="button" style="padding:10px 16px; border:0; border-radius:9px; background:#059669; color:#fff; font-weight:700;">🖨️ พิมพ์บิลซ้ำ</button>
           <button id="btn-close-sales-report-detail" type="button" style="padding:10px 16px; border:0; border-radius:9px; background:#0284c7; color:#fff; font-weight:700;">ปิด</button>
         </div>
       </section>
     </div>`);
   document.querySelector('#btn-close-sales-report-detail').onclick = () => document.querySelector('#sales-report-detail-dialog')?.remove();
+  document.querySelector('#btn-reprint-sales-report-detail').onclick = event => reprintSalesBill(bill, event.currentTarget);
 }
 
 function getSalesBillNetPrice(bill) {
@@ -1757,6 +1764,36 @@ function getSalesBillNetPrice(bill) {
   const price = Math.max(0, Number(bill?.productPrice ?? bill?.Price ?? 0));
   const discount = Math.min(100, Math.max(0, Number(bill?.discount ?? bill?.Discount ?? 0)));
   return price * (1 - discount / 100);
+}
+
+async function reprintSalesBill(bill, button) {
+  const data = {
+    name: bill.memberName, phone: bill.memberPhone, address: bill.memberAddress,
+    project: bill.memberRemark, productId: bill.productId, productName: bill.productName,
+    productPrice: bill.productPrice, discount: bill.discount, isCustomAmount: isCustomAmountSalesBill(bill),
+    receiptDate: bill.InsertDate, isReprint: true
+  };
+  if (!supportsBluetoothPrinting()) {
+    document.querySelector('#sales-report-detail-dialog')?.remove();
+    renderAirPrintReceipt(data, bill.Bill_No || '-');
+    return;
+  }
+  if (!getSavedPrinter()) {
+    showToast('ยังไม่ได้ตั้งค่าเครื่องพิมพ์ กรุณาตั้งค่าก่อน');
+    return;
+  }
+  button.disabled = true;
+  try {
+    await ensurePrinterReadyFromUserAction();
+    showPrintLoadingDialog('กำลังพิมพ์บิลซ้ำ...');
+    await runPrint(data, bill.Bill_No || '-');
+    showToast('พิมพ์บิลซ้ำเรียบร้อยแล้ว');
+  } catch (error) {
+    showAppDialog(error.message || 'ไม่สามารถพิมพ์บิลซ้ำได้', { title: 'พิมพ์บิลไม่สำเร็จ' });
+  } finally {
+    removePrintLoadingDialog();
+    button.disabled = false;
+  }
 }
 
 function isCustomAmountSalesBill(bill) {

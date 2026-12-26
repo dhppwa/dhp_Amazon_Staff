@@ -651,7 +651,7 @@ async getHistory(userPhone) {
         productPrice,
         discount,
         isCustomAmount,
-        netPrice: productPrice * (1 - discount / 100),
+        netPrice: isCustomAmount ? productPrice : productPrice * (1 - discount / 100),
         memberName: member.Name || '-',
         memberPhone: member.Phone_No || '-',
         memberAddress: member.Detail || '-',
